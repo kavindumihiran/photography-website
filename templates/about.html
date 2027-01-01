@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block colour %}#eeedea{% endblock %}
+{% block title %}About – {{ site.name }}{% endblock %}
+{% block body_class %}about-page{% endblock %}
+{% block body %}
+{% include "top.html" %}
+<main class="about">
+  <h1 class="unseen">About</h1>
+  {% if portrait %}
+  <img src="{{ root }}images/portrait-960.webp" alt="{{ site.name }}" width="{{ portrait[0] }}" height="{{ portrait[1] }}">
+  {% endif %}
+  <div class="sheet">
+    {% for paragraph in words %}
+    <p>{{ paragraph }}</p>
+    {% endfor %}
+  </div>
+</main>
+{% endblock %}

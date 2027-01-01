@@ -1,0 +1,11 @@
+# Full-size photos stay on this PC and must never be published
+originals/
+
+# Generated
+_site/
+__pycache__/
+.scratch/
+.claude/
+
+# Working files of the Impeccable design skill
+.impeccable/

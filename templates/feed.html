@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block colour %}#eeedea{% endblock %}
+{% block title %}{{ title }} – {{ site.name }}{% endblock %}
+{% block description %}{{ intro or site.tagline }}{% endblock %}
+{% block body_class %}wall-page{% endblock %}
+{% block body %}
+{% include "top.html" %}
+{% set words = title.split() %}
+<header class="opening">
+  <div class="lamps" aria-hidden="true"><i></i><i></i><i></i></div>
+  <h1 class="title" style="--letters: {{ title | length }}; --longest: {{ words | map("length") | max }}">
+    <span class="unseen">{{ title }}</span>
+    {# Each letter hangs on its own: <i> is its place on the wall, <b> is the letter #}
+    {% set count = namespace(at=0) %}
+    {% for word in words %}
+    <span class="word" aria-hidden="true">{% for letter in word %}<i style="--i: {{ count.at }}"><b>{{ letter }}</b></i>{% set count.at = count.at + 1 %}{% endfor %}</span>
+    {% endfor %}
+  </h1>
+  <p class="tagline">{{ intro }}</p>
+  {% if all_series is defined and all_series %}
+  <nav class="series" aria-label="Series">
+    {% for s in all_series %}
+    <a href="{{ root }}series/{{ s.slug }}/">{{ s.title }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+</header>
+<main class="wall">
+  {% if wall %}
+  {% macro place(item) %}--span: {{ item.span }}; --w: {{ item.width }}; --x: {{ item.inset }}; {% for n in (2, 3, 4) %}--c{{ n }}: {{ item["at%d" % n][0] }}; --r{{ n }}: {{ item["at%d" % n][1] }}; {% endfor %}{% endmacro %}
+  {# The light each photo throws on the wall, underneath all of them so it never falls on a neighbour #}
+  <div class="hang glow" aria-hidden="true">
+    {% for item in wall if item.photo and not item.line %}
+    <i style="{{ place(item) }}{% for colour in item.photo.glow %}--g{{ loop.index }}: {{ colour }}; {% endfor %}"></i>
+    {% endfor %}
+  </div>
+  <ul class="hang">
+    {% for item in wall %}
+    {% set p = item.photo %}
+    <li{% if not p %} class="slip note"{% elif item.line %} class="slip"{% elif p.words %} class="worded"{% endif %} style="{{ place(item) }}">
+      {% if not p %}
+      {% set shown = wall | selectattr("photo") | map(attribute="photo") | list %}
+      {% set worded = shown | selectattr("words") | list %}
+      {% set tiny = (worded or shown)[0] %}
+      <div>
+        <span class="tiny" aria-hidden="true"><span>
+          <img src="{{ root }}images/{{ tiny.slug }}-480.webp" alt="" width="{{ tiny.width }}" height="{{ tiny.height }}">
+          <svg viewBox="0 0 48 60" preserveAspectRatio="none"><path d="M9 21h30M9 29h27M9 37h30M9 45h16"/></svg>
+        </span></span>
+        <p>Take a photo off the wall to see it large.{% if worded %} Where paper shows behind it, turn it over and read.{% endif %}</p>
+      </div>
+      {% elif item.line %}
+      <a href="{{ root }}{{ home }}photo/{{ p.slug }}/#words">{{ item.line }}</a>
+      {% else %}
+      <a href="{{ root }}{{ home }}photo/{{ p.slug }}/" id="{{ p.slug }}" data-photo="{{ p.slug }}">
+        <img src="{{ root }}images/{{ p.slug }}-480.webp"
+             srcset="{{ root }}images/{{ p.slug }}-480.webp 480w, {{ root }}images/{{ p.slug }}-960.webp 960w"
+             sizes="(min-width: 75rem) 24vw, (min-width: 44rem) 32vw, 47vw"
+             alt="{{ p.alt }}" width="{{ p.width }}" height="{{ p.height }}" decoding="async"{% if loop.index > 8 %} loading="lazy"{% endif %}>
+        <span class="tag"><span>{{ p.title }}</span> <small>{{ "There are words on the back" if p.words else "See it large" }}</small></span>
+      </a>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">No photographs yet.</p>
+  {% endif %}
+</main>
+{% endblock %}

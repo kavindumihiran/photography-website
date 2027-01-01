@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ photo.title }} – {{ site.name }}{% endblock %}
+{% block description %}{{ photo.words[0] if photo.words else site.tagline }}{% endblock %}
+{% block body_class %}photo-page{% endblock %}
+{% block head %}
+{% for other in (next, previous) if other %}
+<link rel="prefetch" href="{{ root }}{{ home }}photo/{{ other.slug }}/">
+<link rel="prefetch" as="image" href="{{ root }}images/{{ other.slug }}-2048.webp">
+{% endfor %}
+{% endblock %}
+{% block body %}
+<header class="top">
+  <p class="name"><a href="{{ root }}">{{ site.name }}</a></p>
+  <a class="close" href="{{ root }}{{ wall_at }}#{{ photo.slug }}">Close</a>
+</header>
+<main class="stage" data-photo="{{ photo.slug }}">
+  <div class="holder" style="--ratio: {{ photo.width / photo.height }}; --width: {{ photo.width }}px">
+    <div class="print">
+      <div class="front">
+        <img src="{{ root }}images/{{ photo.slug }}-2048.webp" alt="{{ photo.alt }}"
+             width="{{ photo.width }}" height="{{ photo.height }}" fetchpriority="high">
+      </div>
+      {% if photo.words %}
+      <div class="back" id="words">
+        <div class="words">
+          {% for paragraph in photo.words %}
+          <p>{{ paragraph }}</p>
+          {% endfor %}
+          {% if photo.place or photo.year %}
+          <p class="where">{{ [photo.place, photo.year] | select | join(", ") }}</p>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</main>
+<footer class="label">
+  <h1>{{ photo.title }}</h1>
+  <p class="count">{{ number }} / {{ total }}{% if series %}, <a href="{{ root }}series/{{ photo.series }}/">{{ series.title }}</a>{% endif %}</p>
+  <nav aria-label="Photographs">
+    {% if previous %}<a rel="prev" href="{{ root }}{{ home }}photo/{{ previous.slug }}/">Previous</a>{% endif %}
+    {% if photo.words %}<button class="turn" type="button" aria-controls="words">Turn over</button>{% endif %}
+    {% if next %}<a rel="next" href="{{ root }}{{ home }}photo/{{ next.slug }}/">Next</a>{% endif %}
+  </nav>
+</footer>
+{% endblock %}
+{% block contact %}{% endblock %}

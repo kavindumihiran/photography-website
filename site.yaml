@@ -1,0 +1,10 @@
+# Shown at the top of every page and in the browser tab
+name: Kavindu Gunarathne
+# One line under the name, also used by search engines and shared links
+tagline: Photographs of ordinary days
+# Where the site lives once it is online
+address: https://kavindumihiran.github.io/photography-website/
+# Contact links at the bottom of each page: "label: address".
+links:
+  Instagram: https://www.instagram.com/k__m_i_h_i_r_a_n_
+  Email: kavindumihirangu@gmail.com

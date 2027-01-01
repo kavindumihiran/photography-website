@@ -1,0 +1,8 @@
+{# The front page has the name in large letters instead, and photo pages have Close #}
+<header class="top">
+  {% if where %}<p class="name"><a href="{{ root }}">{{ site.name }}</a></p>{% else %}<span></span>{% endif %}
+  <nav class="menu" aria-label="Site">
+    <a href="{{ root }}gallery/"{% if where == "gallery/" %} aria-current="page"{% endif %}>Gallery</a>
+    <a href="{{ root }}about/"{% if where == "about/" %} aria-current="page"{% endif %}>About</a>
+  </nav>
+</header>

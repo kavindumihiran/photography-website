@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>Camera renderer</title>
+<style>body{background:#111;color:#ccc;font:14px sans-serif}canvas{max-width:100%}</style><p id="note">Starting</p><canvas id="c"></canvas>
+<script type="module">
+const c=document.getElementById('c'),note=document.getElementById('note'),gl=c.getContext('webgl2',{antialias:false});
+gl.getExtension('EXT_color_buffer_float');gl.getExtension('EXT_float_blend');
+const fs=await(await fetch('camera.glsl',{cache:'no-store'})).text();
+const vs='#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}';
+const P=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS)){window.fail=gl.getShaderInfoLog(h);note.textContent=window.fail;throw window.fail}gl.attachShader(P,h)}
+gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS)){window.fail=gl.getProgramInfoLog(P);throw window.fail}
+gl.useProgram(P);const U=n=>gl.getUniformLocation(P,n);
+const tick=()=>new Promise(r=>{const m=new MessageChannel;m.port1.onmessage=r;m.port2.postMessage(0)});
+async function shot({name,w,h,centre=[0,0],span,turn=0,blur=0,iris=.45,spp}){
+  c.width=w;c.height=h;const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);const tex=[];
+  for(let i=0;i<4;i++){const t=gl.createTexture();tex.push(t);gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,w,h);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0)}
+  gl.drawBuffers([0,1,2,3].map(i=>gl.COLOR_ATTACHMENT0+i));gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(U('uRes'),w,h);gl.uniform2f(U('uCentre'),...centre);gl.uniform2f(U('uSpan'),...span);gl.uniform1f(U('uTurn'),turn);gl.uniform1f(U('uIris'),iris);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.enable(gl.SCISSOR_TEST);const N=256,px=new Float32Array(4);
+  for(let s=0;s<spp;s++){gl.uniform1ui(U('uSeed'),s+1);gl.uniform1f(U('uTurn'),turn+blur*(s/spp-.5));
+    for(let y=0;y<h;y+=N)for(let x=0;x<w;x+=N){gl.scissor(x,y,N,N);gl.drawArrays(gl.TRIANGLES,0,3)}
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.FLOAT,px);note.textContent=window.progress=`${name} ${s+1}/${spp}`;await tick()}
+  gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);
+  const all=new Float32Array(w*h*16);for(let i=0;i<4;i++){gl.readBuffer(gl.COLOR_ATTACHMENT0+i);const a=new Float32Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.FLOAT,a);all.set(a,i*w*h*4)}
+  await fetch(`save?name=${name}&w=${w}&h=${h}&spp=${spp}`,{method:'POST',body:all});tex.forEach(t=>gl.deleteTexture(t));gl.deleteFramebuffer(fb)}
+window.run=async list=>{window.busy=true;window.fail='';const t=performance.now();try{for(const s of list){await shot(s)}}catch(e){window.fail=String(e)}window.busy=false;window.took=performance.now()-t;note.textContent='Done '+Math.round(window.took)+' ms'};
+window.ready=true;note.textContent='Ready';
+</script>
+<script type="module">
+// Everything the front page needs. In the console: run(await everything())
+window.everything = () => [
+  { name: 'front', w: 2400, h: 1920, centre: [-0.08, 0.2], span: [3.75, 3.0], spp: 260 },
+  { name: 'lens', w: 1200, h: 1200, span: [1.9, 1.9], spp: 120 },
+  { name: 'back', w: 1840, h: 1200, centre: [0, 0.2], span: [4.6, 3.0], turn: Math.PI, spp: 110 },
+  ...Array.from({ length: 16 }, (_, i) => ({ name: `iris-${i}`, w: 480, h: 480, span: [1.32, 1.32], iris: 0.3 + 0.7 * i / 15, spp: 36 })),
+  ...Array.from({ length: 36 }, (_, i) => ({ name: `turn-${i}`, w: 960, h: 626, centre: [0, 0.2], span: [4.6, 3.0], turn: Math.PI * i / 36, blur: i ? 0.05 : 0, spp: 40 })),
+];
+</script>

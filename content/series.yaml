@@ -1,0 +1,7 @@
+# No series at the moment. To make one, add it here like this, without the # marks:
+#
+# short-name:
+#   title: The name people see
+#   intro: One line about it.
+#
+# Then write the short name after "series:" in the file of each photo that belongs to it.
