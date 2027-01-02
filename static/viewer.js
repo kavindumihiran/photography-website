@@ -56,7 +56,7 @@
     transition.finished.then(done, done);
     if (way === "screen") return;
     // Starts as the narrowest aperture, five times enlarged, exactly over its blades
-    const unit = wide() ? Math.min(innerWidth * 0.23, innerHeight * 0.32) : innerWidth * 0.45;
+    const unit = wide() ? Math.min(innerWidth * 0.23, innerHeight * 0.32) : Math.min(innerWidth * 0.45, innerHeight * 0.195);
     const steps = [opening(unit * 0.71, -0.03), opening(Math.hypot(innerWidth, innerHeight), 0.8)];
     transition.ready.then(() => root.animate(
       { clipPath: way === "in" ? steps : steps.reverse() },

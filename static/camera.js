@@ -5,27 +5,51 @@
   const studio = document.querySelector(".studio");
   const camera = studio.querySelector(".camera");
   const find = (name) => studio.querySelector(name);
-  const [body, shadow] = [".lights", ".shadow"].map(find);
-  const lights = ["key", "rim", "fill"].map((name) => find(`.${name}`));
-  const [lens, iris, engraving, turning, screen, eye] = [".lens", ".iris", ".engraving", ".turning", ".screen", ".eye"].map(find);
+  const paper = find(".picture"), ink = paper.getContext("2d");
+  const [engraving, screen, eye] = [".engraving", ".screen", ".eye"].map(find);
   const words = [...studio.querySelectorAll(".across span")];
   const edges = [studio.querySelector(".top"), studio.querySelector(".tagline"), document.querySelector(".contact")].filter(Boolean);
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const calmly = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   const smooth = (t) => t * t * (3 - 2 * t);
   const mix = (a, b, t) => a + (b - a) * t;
-  const unit = () => camera.querySelector(".lights img").offsetWidth / 3.75;
+
+  // One unit of the 3D model and the middle of the lens, in pixels, and a canvas to match
+  let u, top, width, height;
+  function measure() {
+    u = parseFloat(getComputedStyle(eye).width) / 1.86;
+    top = camera.offsetTop;
+    width = paper.clientWidth;
+    height = paper.clientHeight;
+    const sharp = Math.min(devicePixelRatio, 2, Math.sqrt(4e6 / (width * height)));
+    paper.width = Math.round(width * sharp);
+    paper.height = Math.round(height * sharp);
+  }
+  measure();
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  // One lost picture would leave a hole in the camera, so a failed download is tried again
   const picture = (name) => {
     const image = new Image();
-    image.src = `${studio.dataset.pictures}${name}.webp`;
-    image.ready = image.decode().then(() => { image.done = true; wake(); }, () => {});
+    const load = (tries) => new Promise((done) => {
+      image.onload = done;
+      image.onerror = () => { if (tries) wait(600 * (5 - tries)).then(() => load(tries - 1)).then(done); else done(); };
+      image.src = `${studio.dataset.pictures}${name}.webp`;
+    });
+    // Short of memory, a browser may refuse to open a picture early; it can still be painted
+    image.ready = load(4).then(() => image.decode()).catch(() => {}).then(() => { image.done = image.naturalWidth > 0; wake(); });
     return image;
   };
 
+  // Phones get the small pictures: the large ones are 18 MB each once opened
+  const size = (u * 3.75 * paper.width) / width > 1400 ? 2400 : 1200;
+  const lights = ["key", "rim", "fill"].map((name) => picture(`${name}-${size}`));
+  const shape = picture(size > 1200 ? "shape" : "shape-1200");
+  const lens = picture("lens"), shadow = picture("shadow");
+
   // ---- Everything that can move, and where it is heading ----
 
-  const now = { zoom: 0, turn: 0, near: 0, glow: 0, x: 0, y: 0, open: 0.25, lean: 0, lit: 0 };
+  const now = { zoom: 0, turn: 0, near: 0, glow: 0, x: 0, y: 0, open: 0.25, lean: 0, lit: calmly ? 1 : 0 };
   const goal = { x: 0, y: 0, open: 0.25, lean: 0 };
   let busy = false; // travelling to or from another page
   let moves = 0; // how many go() are under way
@@ -33,41 +57,49 @@
   // Left alone, the ring, the lamps and the aperture slow to a standstill and nothing is
   // drawn any more. They move by this clock, which only runs while someone is about.
   const STAY = 3000;
-  let clock = 0, alive = 1, until = performance.now() + STAY;
+  let clock = 0, alive = calmly ? 0 : 1, until = calmly ? 0 : performance.now() + STAY;
   let gone = false;
 
   const BLADES = 16, TURNS = 37;
+  const ready = Promise.all([...lights, shape, lens, shadow].map((image) => image.ready));
   const blades = Array.from({ length: BLADES }, (_, i) => picture(`iris-${i}`));
-  let turns = [];
+  let turns = [], turnDrawn = -1;
   const loadTurns = () => {
     if (!turns.length) turns = Array.from({ length: TURNS }, (_, i) => picture(`turn-${i}`));
     return Promise.all(turns.map((image) => image.ready));
   };
 
-  const irisPaper = iris.querySelector("canvas").getContext("2d");
-  const turnPaper = turning.getContext("2d");
-  let irisDrawn = -1, turnDrawn = -1;
-
-  function drawIris(open) {
-    const at = Math.round(clamp(open) * (BLADES - 1) * 12) / 12;
-    if (at === irisDrawn) return;
-    const i = Math.floor(at), rest = at - i, a = blades[i], b = blades[Math.min(i + 1, BLADES - 1)];
-    if (!a.done || !b.done) return;
-    irisDrawn = at;
-    iris.querySelector("img").style.display = "none";
-    irisPaper.globalCompositeOperation = "source-over";
-    irisPaper.globalAlpha = 1;
-    irisPaper.fillRect(0, 0, 480, 480);
-    irisPaper.globalCompositeOperation = "lighter";
-    irisPaper.globalAlpha = 1 - rest;
-    irisPaper.drawImage(a, 0, 0);
-    irisPaper.globalAlpha = rest;
-    irisPaper.drawImage(b, 0, 0);
+  // Paints one picture with its left top corner at x, y, in units from the middle of the lens
+  function put(image, x, y, w, h, strength = 1, how = "source-over") {
+    if (!image?.done || strength <= 0) return;
+    ink.globalAlpha = Math.min(1, strength);
+    ink.globalCompositeOperation = how;
+    ink.drawImage(image, x, y, w, h);
+  }
+  // The lamps are added together on black, then the camera is cut out of it
+  function front(power, glass, open, x, y) {
+    if (!shape.done || !lights.every((light) => light.done)) return;
+    ink.globalAlpha = 1;
+    ink.globalCompositeOperation = "source-over";
+    ink.fillStyle = "#000";
+    ink.fillRect(-1.955, -1.7, 3.75, 3);
+    lights.forEach((light, i) => put(light, -1.955, -1.7, 3.75, 3, power[i], "lighter"));
+    if (glass > 0) { // a sharper picture of the lens for travelling into it
+      ink.save();
+      ink.beginPath();
+      ink.arc(0, 0, 0.9215, 0, 7);
+      ink.clip();
+      put(lens, -0.95, -0.95, 1.9, 1.9, glass);
+      ink.restore();
+    }
+    const at = clamp(open) * (BLADES - 1), i = Math.floor(at);
+    put(blades[i], x - 0.66, y - 0.66, 1.32, 1.32, (1 - at + i) * power[3], "lighter");
+    put(blades[i + 1], x - 0.66, y - 0.66, 1.32, 1.32, (at - i) * power[3], "lighter");
+    put(shape, -1.955, -1.7, 3.75, 3, 1, "destination-in");
   }
 
   function paint() {
     const { zoom, turn, near, glow, x, y, lit } = now;
-    const u = unit();
     const away = smooth(clamp(Math.max(zoom * 1.6, turn * 4)));
 
     // Lamps come on one after another, then follow the pointer and drift a little
@@ -77,33 +109,34 @@
       smooth(clamp(lit * 3 - 1)) * (1 - calm * clamp(0.12 + x * 0.8 + drift, 0, 0.75)),
       smooth(clamp(lit * 3)) * (1 - calm * clamp(0.12 - x * 0.8 - drift, 0, 0.75)),
       smooth(clamp(lit * 3 - 2)) * (1 - calm * clamp(0.15 + y * 0.6, 0, 0.6)),
+      smooth(clamp(lit * 3 - 2)), // the aperture
     ];
-    lights.forEach((light, i) => { light.style.opacity = power[i].toFixed(3); });
-    iris.style.opacity = smooth(clamp(lit * 3 - 2)).toFixed(3);
 
     // Into the lens the picture grows evenly to the eye; to the screen it also slides
     const wide = Math.min((innerWidth * 0.86) / (1.69 * u), (innerHeight * 0.8) / (1.126 * u));
     const scale = 5 ** zoom * mix(1, wide, near);
-    const middle = innerHeight / 2 - camera.offsetTop;
-    const moveX = near * 0.28 * u * wide - x * 14 * calm;
-    const moveY = near * (middle - 0.24 * u * wide) - y * 10 * calm;
-    camera.style.transform = `translate(${moveX.toFixed(2)}px, ${moveY.toFixed(2)}px) perspective(1600px) rotateY(${(now.lean * calm).toFixed(2)}deg) scale(${scale.toFixed(4)})`;
-    iris.style.transform = `translate(${(x * 0.022 * u * calm).toFixed(2)}px, ${(y * 0.022 * u * calm).toFixed(2)}px)`; // deeper, so it lags
-    lens.style.opacity = clamp(zoom * 5).toFixed(3);
+    const middle = innerHeight / 2 - top;
+    const nearX = near * 0.28 * u * wide, swayX = -x * 14 * calm;
+    const nearY = near * (middle - 0.24 * u * wide), swayY = -y * 10 * calm;
+    const angle = now.lean * calm;
+    const lean = angle > 0.01 ? `perspective(1600px) rotateY(${angle.toFixed(2)}deg)` : ""; // in 3D only while it leans: that costs memory
+    camera.style.transform = `translate(${(nearX + swayX).toFixed(2)}px, ${(nearY + swayY).toFixed(2)}px) ${lean} scale(${scale.toFixed(4)})`;
+    paper.style.transform = `translate(${swayX.toFixed(2)}px, ${swayY.toFixed(2)}px) ${lean}`;
     engraving.style.opacity = (0.7 * clamp(lit * 3 - 2) * clamp(1 - turn * 12)).toFixed(3);
     engraving.style.transform = `rotate(${(clock * 0.003).toFixed(3)}deg)`; // once in two minutes
-    drawIris(now.open + Math.sin(clock / 1700) * 0.05 * calm);
 
-    shadow.style.opacity = (0.45 * (1 - away)).toFixed(3);
-    turning.style.opacity = clamp(turn * 40).toFixed(3);
-    // Once the turning pictures cover it, the front of the camera must not show around them
-    body.style.visibility = iris.style.visibility = turn * 40 > 1 && turnDrawn >= 0 ? "hidden" : "";
     const frame = Math.round(turn * (TURNS - 1));
-    if (turn > 0 && frame !== turnDrawn && turns[frame]?.done) {
-      turnDrawn = frame;
-      turnPaper.clearRect(0, 0, 960, 626);
-      turnPaper.drawImage(turns[frame], 0, 0, 960, 626);
-    }
+    if (turn > 0 && turns[frame]?.done) turnDrawn = frame;
+    if (turn === 0) turnDrawn = -1;
+    const turned = turnDrawn < 0 ? 0 : clamp(turn * 40);
+    const dot = (paper.width / width) * u * scale;
+    ink.setTransform(1, 0, 0, 1, 0, 0);
+    ink.clearRect(0, 0, paper.width, paper.height);
+    ink.setTransform(dot, 0, 0, dot, (width / 2 + nearX) * (paper.width / width), (top + nearY) * (paper.width / width));
+    // Once the turning pictures cover it, the front of the camera must not show around them. The aperture lies deeper, so it lags.
+    if (turned < 1) front(power, clamp(zoom * 5), now.open + Math.sin(clock / 1700) * 0.05 * calm, x * 0.022 * calm, y * 0.022 * calm);
+    put(turns[turnDrawn], -2.3, -1.7, 4.6, 3, turned);
+    put(shadow, -2.705, -2.2, 5.25, 4.5, 0.45 * (1 - away), "destination-over");
     screen.style.opacity = glow.toFixed(3);
 
     // The two names step aside
@@ -153,7 +186,16 @@
       })();
     });
   }
-  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  // A phone may clear the canvas to save memory while the page is out of sight
+  paper.addEventListener("contextrestored", () => wake());
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+
+  if (calmly) { // the camera stands still and the ways in are plain links
+    const once = () => { measure(); paint(); };
+    Promise.all([ready, ...blades.map((image) => image.ready)]).then(once);
+    addEventListener("resize", once);
+    return;
+  }
 
   // ---- Leaving ----
 
@@ -200,7 +242,7 @@
     });
   }
   addEventListener("pointerdown", () => wake(STAY));
-  addEventListener("resize", () => wake());
+  addEventListener("resize", () => { measure(); paint(); wake(); });
 
   // ---- Arriving ----
 
@@ -212,7 +254,7 @@
       busy = true;
       Object.assign(now, { zoom: 1, lit: 1, open: 0 });
       paint();
-      await wait(350);
+      await Promise.all([ready, wait(350)]);
       go({ open: 0.25 }, 1200);
       await go({ zoom: 0 }, 1200, (t) => 1 - (1 - t) ** 3);
     } else if (still && page.endsWith("/about/")) {
@@ -226,6 +268,7 @@
       await go({ near: 0 }, 500);
       await go({ turn: 0 }, 1000);
     } else {
+      await ready;
       go({ lit: 1 }, 2300, (t) => t);
     }
     busy = false;

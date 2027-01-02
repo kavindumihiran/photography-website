@@ -402,6 +402,7 @@ class PreviewHandler(http.server.SimpleHTTPRequestHandler):
 def preview(port):
     OUT.mkdir(exist_ok=True)
     handler = functools.partial(PreviewHandler, directory=str(OUT))
+    http.server.ThreadingHTTPServer.request_queue_size = 64  # the front page asks for many pictures at once
     with http.server.ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
         print(f"Open http://localhost:{port}/  (Ctrl+C to stop)", flush=True)
         try:

@@ -14,7 +14,7 @@
 html {
   background: var(--room);
   color: var(--ink);
-  color-scheme: light;
+  color-scheme: only light; /* asks phones in dark mode not to recolour the photos and the walls */
   font: 400 1.0625rem/1.5 var(--face);
   -webkit-text-size-adjust: 100%;
 }
@@ -219,7 +219,7 @@ a { color: inherit; text-decoration: none; }
 
 .front-page { position: relative; }
 .studio {
-  --u: 45vw; /* one unit of the 3D model; the lens is 1.86 units wide */
+  --u: min(45vw, 19.5svh); /* fits between the two names; one unit of the 3D model; the lens is 1.86 units wide */
   --lens-y: 48%;
   position: relative;
   height: 100svh;
@@ -228,24 +228,21 @@ a { color: inherit; text-decoration: none; }
   isolation: isolate;
   background: radial-gradient(75% 75% at 50% 42%, #f6f5f2, #e0dfdb 65%, #d2d1cc);
 }
-.camera { position: absolute; top: var(--lens-y); left: 50%; isolation: isolate; will-change: transform; }
-/* The pictures hold only light, so they are added together on black and cut to the shape of the camera */
-.camera > *, .light, .iris > * { position: absolute; max-width: none; }
-.lights { top: calc(var(--u) * -1.7); left: calc(var(--u) * -1.955); width: calc(var(--u) * 3.75); height: calc(var(--u) * 3); isolation: isolate; background: #000; -webkit-mask: url(camera/shape.webp) 0 0 / 100% 100%; mask: url(camera/shape.webp) 0 0 / 100% 100%; }
-.light { inset: 0; width: 100%; height: 100%; mix-blend-mode: plus-lighter; }
-.shadow { top: calc(var(--u) * -2.2); left: calc(var(--u) * -2.705); width: calc(var(--u) * 5.25); height: auto; opacity: 0.45; }
-.lens { top: calc(var(--u) * -0.95); left: calc(var(--u) * -0.95); width: calc(var(--u) * 1.9); height: auto; opacity: 0; clip-path: circle(48.5%); }
-.iris { mix-blend-mode: plus-lighter; }
-.iris > * { top: calc(var(--u) * -0.66); left: calc(var(--u) * -0.66); width: calc(var(--u) * 1.32); height: auto; }
+.camera { position: absolute; top: var(--lens-y); left: 50%; }
+.camera > *, .still { position: absolute; max-width: none; }
+/* The whole camera on one canvas as large as the screen. Blending large pictures in the page
+   itself takes more graphics memory than phones have, and they leave parts of it out. */
+.picture { position: absolute; top: 0; left: -10%; width: 120%; height: 100%; transform-origin: 50% var(--lens-y); }
+.still { top: calc(var(--u) * -1.7); left: calc(var(--u) * -1.955); width: calc(var(--u) * 3.75); height: auto; }
 .engraving { top: calc(var(--u) * -1); left: calc(var(--u) * -1); width: calc(var(--u) * 2); fill: #d6d3cc; font-size: 5.6px; opacity: 0.7; }
-.turning { top: calc(var(--u) * -1.7); left: calc(var(--u) * -2.3); width: calc(var(--u) * 4.6); opacity: 0; }
 .screen { top: calc(var(--u) * -0.323); left: calc(var(--u) * -1.125); width: calc(var(--u) * 1.69); height: calc(var(--u) * 1.126); border-radius: calc(var(--u) * 0.02); background: var(--paper); opacity: 0; pointer-events: none; }
 .eye { top: calc(var(--u) * -0.93); left: calc(var(--u) * -0.93); width: calc(var(--u) * 1.86); height: calc(var(--u) * 1.86); border-radius: 50%; }
 
-/* The lens stands between the two names. They are dark on the wall and turn light where they cross the camera. */
-.across { position: absolute; inset: 0; font-size: calc((100vw - 2 * var(--pad)) / (var(--longest) * 0.5)); font-weight: 400; line-height: 1; letter-spacing: -0.03em; color: #f4f3ef; mix-blend-mode: difference; pointer-events: none; white-space: nowrap; }
-.across span { position: absolute; left: var(--pad); top: 5rem; }
-.across span + span { top: auto; bottom: 8.75rem; right: var(--pad); left: auto; }
+/* Sized for the widest font it may get: Android has no Palatino and uses Noto Serif.
+   The lens stands between the two names. They are dark on the wall and turn light where they cross the camera. */
+.across { position: absolute; inset: 0; font-size: calc((100vw - 2 * var(--pad)) / (var(--longest) * 0.58)); font-weight: 400; line-height: 1; letter-spacing: -0.03em; color: #f4f3ef; pointer-events: none; white-space: nowrap; }
+.across span { position: absolute; left: var(--pad); top: 5rem; mix-blend-mode: difference; }
+.across span + span { top: auto; bottom: 8.75rem; right: var(--pad); left: auto; color: var(--ink); mix-blend-mode: normal; } /* below the camera, on its shadow */
 .front-page .top { position: absolute; inset: 0 0 auto; }
 .front-page .menu { gap: 2rem; }
 .front-page .menu a { font-size: 1.25rem; color: var(--ink); }
@@ -259,9 +256,9 @@ a { color: inherit; text-decoration: none; }
 /* Beside each other wherever the screen is wide, a phone held sideways included */
 @media ((min-width: 44rem) or (orientation: landscape)) {
   .studio { --u: min(23vw, 32svh); min-height: 17rem; }
-  .across { top: var(--lens-y); font-size: min(calc((50vw - var(--u) * 0.86 - var(--pad)) / (var(--longest) * 0.51)), 9rem); }
+  .across { top: var(--lens-y); font-size: min(calc((50vw - var(--u) * 0.86 - var(--pad)) / (var(--longest) * 0.58)), 9rem); }
   .across span { top: -0.55em; right: calc(50% + var(--u) * 0.86); left: auto; }
-  .across span + span { top: -0.55em; right: auto; bottom: auto; left: calc(50% + var(--u) * 0.86); }
+  .across span + span { color: inherit; mix-blend-mode: difference; top: -0.55em; right: auto; bottom: auto; left: calc(50% + var(--u) * 0.86); }
   .studio .tagline { bottom: 1.15rem; }
   .front-page .contact { left: auto; }
 }

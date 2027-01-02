@@ -65,7 +65,8 @@ def front():
         part = calm(whole * light[i] / np.maximum(total, 1e-6), 4)
         save(f"{name}-2400", part)
         save(f"{name}-1200", part, 1200)
-    save("shape", cut(np.zeros((*cover.shape, 3), np.uint8), cover))
+    for name, width in (("shape", None), ("shape-1200", 1200)):
+        save(name, cut(np.zeros((*cover.shape, 3), np.uint8), cover), width)
     # Its shadow on the wall, small because it is only a blur
     room = np.pad(cv2.resize(cover, (300, 240), interpolation=cv2.INTER_AREA), 60)
     save("shadow", cut(np.zeros((*room.shape, 3), np.uint8), cv2.GaussianBlur(room, (0, 0), 14)))
@@ -89,6 +90,17 @@ def turn(i):
     save(f"turn-{i}", cut(calm(tone(solid(light[:3].sum(0) + light[3] * BLADES, cover)), 10), cover), quality=60)
 
 
+def still():
+    """The whole camera in one picture, for browsers without JavaScript."""
+    def light(name):
+        return np.asarray(Image.open(OUT / f"{name}.webp").convert("RGB")).astype(np.float32)
+    whole = light("key-1200") * 0.88 + light("rim-1200") * 0.88 + light("fill-1200") * 0.85
+    blades = cv2.resize(light("iris-4"), (422, 422), interpolation=cv2.INTER_AREA)
+    whole[333:755, 415:837] += blades  # round the middle of the lens
+    cover = np.asarray(Image.open(OUT / "shape-1200.webp"))[..., 3] / 255
+    save("still", cut(np.clip(whole, 0, 255).astype(np.uint8), cover))
+
+
 BLADES = 0.32  # brightness of the aperture blades
 jobs = {"front": front, "lens": lens, "back": back}
 jobs |= {f"iris-{i}": lambda i=i: iris(i) for i in range(16)}
@@ -97,4 +109,5 @@ wanted = sys.argv[1:] or jobs  # name some to make only those
 with ThreadPoolExecutor(3) as pool:
     for done in [pool.submit(jobs[n]) for n in wanted if (RAW / f"{n}.npy").exists()]:
         done.result()
+still()
 print(sum(f.stat().st_size for f in OUT.iterdir()) // 1024, "KB in", OUT)
